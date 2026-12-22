@@ -962,15 +962,39 @@ async function pwFinish(){
   else if(from==="menu")hideLogin();
   else showLogin(from);
 }
+/* Le serveur répond-il vraiment ? navigator.onLine reste vrai sur un wifi sans internet. Toute réponse convient, même un refus, sauf une panne du serveur (5xx). */
+async function serverAnswers(){
+  if(navigator.onLine===false)return false;
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),5000);
+  try{return(await fetch(`${SB_URL}/rest/v1/prefs?select=updated_at&limit=1`,{headers:{apikey:SB_KEY,Authorization:"Bearer "+(token||SB_KEY)},cache:"no-store",signal:c.signal})).status<500}
+  catch(e){return false}
+  finally{clearTimeout(t)}
+}
+let leaving=false;
 async function doLogout(){
-  const n=pendingCount();
-  if(n){alert(`Déconnexion impossible pour l'instant : ${n} ${pl(n,"modification n'a","modifications n'ont")} pas encore été ${pl(n,"enregistrée","enregistrées")} en ligne. Réessaie une fois la synchronisation faite.`);return}
+  if(leaving)return;
+  const pending=()=>{const n=pendingCount();if(n)alert(`Déconnexion impossible pour l'instant : ${n} ${pl(n,"modification n'a","modifications n'ont")} pas encore été ${pl(n,"enregistrée","enregistrées")} en ligne. Réessaie une fois la synchronisation faite.`);return n>0};
+  const offline=()=>alert("Déconnexion impossible pour l'instant : l'app est hors connexion. Tes tâches restent sur cet appareil. Réessaie une fois le réseau revenu.");
+  if(pending())return;
+  if(navigator.onLine===false){offline();return}
   if(!confirm("Se déconnecter ? Tes tâches seront retirées de cet appareil jusqu'à la prochaine connexion."))return;
-  manualLogout=true;stopPoll();unsubscribeRT();
-  try{await sb.auth.signOut({scope:"local"})}catch(e){}
-  localStorage.removeItem(SK+"-auth");                    /* hors ligne avec un jeton expiré, supabase-js 2.117.0 garde la session : sans cette ligne, l'app se reconnecterait seule */
-  sesN++;resetLocalData();localStorage.removeItem(K_OWNER);uid=null;token=null;authState="none";manualLogout=false;
-  closeModal();renderTabs();render();showLogin("first");updDot();
+  leaving=true;
+  try{
+    const se=sesN,ok=await serverAnswers();
+    if(se!==sesN)return;                                  /* déconnexion faite entre-temps dans un autre onglet */
+    if(!ok){offline();return}
+    if(document.activeElement)document.activeElement.blur();   /* édition ouverte entre-temps : elle est enregistrée, donc comptée */
+    if(pending())return;                                  /* saisie faite pendant la vérification */
+    document.body.inert=true;                             /* plus aucune saisie possible jusqu'à la fin : elle serait perdue */
+    manualLogout=true;stopPoll();unsubscribeRT();
+    let r=null;try{r=await sb.auth.signOut({scope:"local"})}catch(e){}
+    if(r&&r.error&&isNetErr(r.error)&&localStorage.getItem(SK+"-auth")){   /* réseau coupé juste après la vérification, session gardée par supabase-js : on renonce, rien n'est effacé */
+      manualLogout=false;if(authState==="ok")subscribeRT();schedulePoll();offline();return;
+    }
+    localStorage.removeItem(SK+"-auth");                  /* par sécurité : supabase-js 2.117.0 peut garder la session, et l'app se reconnecterait seule */
+    sesN++;resetLocalData();localStorage.removeItem(K_OWNER);uid=null;token=null;authState="none";manualLogout=false;
+    closeModal();renderTabs();render();showLogin("first");updDot();
+  }finally{leaving=false;document.body.inert=false}
 }
 
 /* ============================================================
