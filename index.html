@@ -962,6 +962,7 @@ async function doLogout(){
   if(!confirm("Se déconnecter ? Tes tâches seront retirées de cet appareil jusqu'à la prochaine connexion."))return;
   manualLogout=true;stopPoll();unsubscribeRT();
   try{await sb.auth.signOut({scope:"local"})}catch(e){}
+  localStorage.removeItem(SK+"-auth");                    /* hors ligne avec un jeton expiré, supabase-js 2.117.0 garde la session : sans cette ligne, l'app se reconnecterait seule */
   resetLocalData();localStorage.removeItem(K_OWNER);uid=null;token=null;authState="none";manualLogout=false;
   closeModal();renderTabs();render();showLogin("first");updDot();
 }
