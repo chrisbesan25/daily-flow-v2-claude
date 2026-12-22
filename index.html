@@ -977,14 +977,15 @@ async function doLogout(){
   const offline=()=>alert("Déconnexion impossible pour l'instant : l'app est hors connexion. Tes tâches restent sur cet appareil. Réessaie une fois le réseau revenu.");
   if(pending())return;
   if(navigator.onLine===false){offline();return}
-  if(!confirm("Se déconnecter ? Tes tâches seront retirées de cet appareil jusqu'à la prochaine connexion."))return;
-  leaving=true;
+  leaving=true;                                           /* le réseau d'abord, la question ensuite : hors connexion, seul le refus s'affiche */
+  const b=$("#menuLogout");if(b){b.disabled=true;b.textContent="Vérification…"}
   try{
     const se=sesN,ok=await serverAnswers();
     if(se!==sesN)return;                                  /* déconnexion faite entre-temps dans un autre onglet */
     if(!ok){offline();return}
     if(document.activeElement)document.activeElement.blur();   /* édition ouverte entre-temps : elle est enregistrée, donc comptée */
     if(pending())return;                                  /* saisie faite pendant la vérification */
+    if(!confirm("Se déconnecter ? Tes tâches seront retirées de cet appareil jusqu'à la prochaine connexion."))return;
     document.body.inert=true;                             /* plus aucune saisie possible jusqu'à la fin : elle serait perdue */
     manualLogout=true;stopPoll();unsubscribeRT();
     let r=null;try{r=await sb.auth.signOut({scope:"local"})}catch(e){}
@@ -994,7 +995,7 @@ async function doLogout(){
     localStorage.removeItem(SK+"-auth");                  /* par sécurité : supabase-js 2.117.0 peut garder la session, et l'app se reconnecterait seule */
     sesN++;resetLocalData();localStorage.removeItem(K_OWNER);uid=null;token=null;authState="none";manualLogout=false;
     closeModal();renderTabs();render();showLogin("first");updDot();
-  }finally{leaving=false;document.body.inert=false}
+  }finally{leaving=false;document.body.inert=false;if(b){b.disabled=false;b.textContent="Se déconnecter"}}
 }
 
 /* ============================================================
