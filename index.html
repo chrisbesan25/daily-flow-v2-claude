@@ -349,6 +349,7 @@ let syncing=false,syncAgain=false,syncTimer=null,runP=null;
 let needRender=false,channels=[],manualLogout=false,loginShown=false,menuOpen=false;
 let pw=null;   /* écran mot de passe ouvert : {from:"first"|"again"|"menu",email,ok (code vérifié),done} */
 let cfOpen=false,cfPick=null,cfShown="",cfEpoch=0;
+let sesN=0;                                               /* numéro de session, augmenté à chaque déconnexion : une réponse du serveur demandée avant est ignorée, elle ne réécrit rien sur l'appareil */
 
 const FIELDS=["text","category","completed","deleted","position","color","deleted_at"];
 const SILENT=["position","deleted_at"];   /* en cas de double modification, la version en ligne l'emporte sans question */
@@ -440,8 +441,10 @@ function errKind(res){
 function netFail(){if(netState!=="offline"){netState="offline";offlineSince=now()}updDot();if(document.visibilityState==="visible")scheduleSync(20000)}
 function netOk(){netState="online";offlineSince=null}
 async function tryRefresh(){
+  const se=sesN;
   try{
     const{data,error}=await sb.auth.refreshSession();
+    if(se!==sesN)return false;
     if(data&&data.session){token=data.session.access_token;return true}
     if(error&&isNetErr(error)){netFail();return false}
     setAuthRequired();return false;
@@ -467,12 +470,13 @@ async function doSync(why){
   if(!sb||authState!=="ok"||!uid)return;
   if(isDragging){scheduleSync(1700);return}
   syncing=true;updDot();
-  const ep=cfEpoch;
+  const ep=cfEpoch,se=sesN;
   try{
     const[rt,rp]=await Promise.all([
       sb.from("tasks").select("*").eq("user_id",uid),
       sb.from("prefs").select("*").eq("user_id",uid)
     ]);
+    if(se!==sesN)return;                                  /* déconnexion pendant la lecture */
     for(const r of[rt,rp]){
       const k=errKind(r);
       if(k==="net"){netFail();return}
@@ -568,7 +572,7 @@ async function syncTasks(server,prow,cf){
 
 /* Envoi conditionnel : il n'aboutit que si la version en ligne est toujours celle de la base */
 async function runOp(op){
-  const id=op.id,L=tasks.find(t=>t.id===id),B=base[id];
+  const se=sesN,id=op.id,L=tasks.find(t=>t.id===id),B=base[id];
   let res;
   if(op.k==="ins"){
     if(!L)return"ok";
@@ -586,6 +590,7 @@ async function runOp(op){
     inflight[id]={op:"del",v:B.v};saveSync();
     res=await sb.from("tasks").delete().eq("id",id).eq("updated_at",B.v).select();
   }
+  if(se!==sesN)return"auth";                              /* déconnexion pendant l'envoi */
   const k=errKind(res);
   if(k==="net"){netFail();return"net"}                  /* l'envoi reste mémorisé : s'il est arrivé, la synchro suivante le reconnaîtra */
   delete inflight[id];
@@ -631,12 +636,13 @@ async function syncPrefs(prow,cf){
   }else if(lc&&sc&&!prow){pbase={v:null,cats:"",theme:null}}
   const v=Math.max(now(),(pbase.v||0)+1);
   inflight.__prefs={op:pbase.v===null?"ins":"upd",v};saveSync();
-  let res;
+  const se=sesN;let res;
   if(pbase.v===null)res=await sb.from("prefs").insert({user_id:uid,cats:send.cats,theme:send.theme,updated_at:v}).select();
   else{
     const patch={updated_at:v};if(send.cats!==pbase.cats)patch.cats=send.cats;if(send.theme!==pbase.theme)patch.theme=send.theme;
     res=await sb.from("prefs").update(patch).eq("user_id",uid).eq("updated_at",pbase.v).select();
   }
+  if(se!==sesN)return false;                              /* déconnexion pendant l'envoi */
   const k=errKind(res);
   if(k==="net"){netFail();return false}
   delete inflight.__prefs;
@@ -745,7 +751,7 @@ function onStorage(e){
 function remoteLogout(){
   if(authState==="none")return;
   if(pendingCount())flushOnHide();                          /* dernière chance d'envoyer ce qui attend, avec le jeton encore en mémoire */
-  stopPoll();unsubscribeRT();uid=null;token=null;authState="none";
+  sesN++;stopPoll();unsubscribeRT();uid=null;token=null;authState="none";
   tasks=[];base=null;pbase=null;inflight={};conflicts=[];lastSync=null;CATS=[...DEFAULT_CATS];tab=CATS[0].id;
   lastBody=stateBody();                                     /* ne rien réécrire : l'autre onglet a déjà vidé l'état */
   cfOpen=false;$("#modalOv").classList.add("hid");renderTabs();render();showLogin("first");updDot();
@@ -963,7 +969,7 @@ async function doLogout(){
   manualLogout=true;stopPoll();unsubscribeRT();
   try{await sb.auth.signOut({scope:"local"})}catch(e){}
   localStorage.removeItem(SK+"-auth");                    /* hors ligne avec un jeton expiré, supabase-js 2.117.0 garde la session : sans cette ligne, l'app se reconnecterait seule */
-  resetLocalData();localStorage.removeItem(K_OWNER);uid=null;token=null;authState="none";manualLogout=false;
+  sesN++;resetLocalData();localStorage.removeItem(K_OWNER);uid=null;token=null;authState="none";manualLogout=false;
   closeModal();renderTabs();render();showLogin("first");updDot();
 }
 
