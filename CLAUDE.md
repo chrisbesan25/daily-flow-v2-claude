@@ -135,7 +135,7 @@ La fiche du 24 septembre est entièrement traitée au 22 octobre 2026 (R9 faite 
 ## Déploiement
 
 - Si une version change les clés de stockage : fermer tous les onglets sauf un sur chaque appareil avant de déployer.
-- Après dépôt, GitHub Pages met quelques minutes à publier ; recharger en forçant sur le PC, fermer et rouvrir l'app sur le téléphone.
+- Après dépôt, GitHub Pages met quelques minutes à publier (attendre une dizaine de minutes avant un essai réel : le 22 décembre 2026, un essai fait dans la minute de la publication montrait encore l'ancien comportement) ; recharger en forçant sur le PC, fermer et rouvrir l'app sur le téléphone.
 - Service worker (depuis le 20 octobre 2026) :
   - une modification de sw.js change toujours VERSION ; une modification de la seule page n'en a pas besoin ;
   - après un dépôt, ouvrir l'app en ligne, avec un bon réseau, sur chaque appareil, et vérifier que la nouvelle version est affichée avant toute saisie ;
@@ -157,10 +157,9 @@ Recommandations du second complément du 24 septembre, traitées le jour même :
 - À décider plus tard : hors ligne, « Dernière synchronisation » peut afficher une heure ancienne (voir « Limites connues »).
 - Charte de l'app : rien d'ouvert. docs/charte-application.md (version 1.1 du 22 octobre 2026) ; tous les couples sous les seuils sont acceptés tels quels par écrit (R10 le 21 octobre 2026, les huit autres familles le 22 octobre 2026, section 5.1). Rien n'est changé dans l'app.
 - Garde-fou des secrets (10 novembre 2026) : vu en réel (commande bloquée, commit enchaîné bloqué, commit refusé par le contrôle Git) ; refus d'un envoi vérifié au banc seulement, par choix (voir « Secrets et réglages de Claude Code »).
-- Déconnexion, deux correctifs du 22 décembre 2026 : session gardée hors ligne avec un jeton expiré ; tâches réécrites sur l'appareil par une réponse arrivée après la déconnexion. Vérifiés au banc seulement (page réelle dans un navigateur, serveur simulé qui contrôle versions et identité, 20 scénarios : 61 vérifications sur 71 avant, 70 sur 71 après). Test réel sur le PC et le téléphone à faire après le dépôt.
-- Déconnexion refusée hors connexion (22 décembre 2026) : corrige la perte d'une tâche saisie pendant les 26 secondes d'attente de supabase-js.
-  - Vu en réel le 22 décembre 2026 sur le téléphone : refus affiché hors connexion, tâches gardées. La question passait alors avant le refus : ordre inversé le jour même, vérifié au banc seulement (32 scénarios, 166 vérifications sur 166).
-  - À voir en réel, en un seul test : sur le téléphone, le refus sans la question, la déconnexion en ligne avec connexion demandée à la réouverture, et le retour des tâches ; sur le PC, la même chose.
+- Déconnexion : chantier clos le 22 décembre 2026 (demandes n° 19, 20 et 21), rien à faire. Trois défauts corrigés : session gardée hors ligne avec un jeton expiré ; tâches réécrites sur l'appareil par une réponse arrivée après la déconnexion ; tâche perdue si elle était saisie pendant les 26 secondes d'attente de supabase-js (d'où le refus hors connexion).
+  - Vu en réel le 22 décembre 2026 : refus hors connexion sans la question, sur le téléphone et sur le PC, tâches gardées ; déconnexion en ligne sur les deux ; sur le PC, connexion bien redemandée quand l'onglet est fermé puis rouvert sans s'être reconnecté.
+  - Vu au banc seulement (32 scénarios, 166 vérifications sur 166 ; page réelle, serveur simulé qui contrôle versions et identité) : jeton expiré, réponse tardive, saisie pendant la vérification, coupure juste après, deux onglets.
 - Constat au banc, sans suite : après une coupure avec un jeton expiré, supabase-js attend une minute avant de retenter le renouvellement (REFRESH_FAILURE_COOLDOWN_MS, inchangé en 2.121.0). Une modification faite au retour du réseau peut donc rester en attente environ 60 secondes ; elle n'est pas perdue.
 - Crochet de reprise de session : vérifié au banc le 22 octobre 2026 (12 scénarios sur un faux dépôt) et en réel le même jour, au démarrage d'une session : alerte juste (main passé de feaa532 à 515efa5 par la fusion de la demande n° 11, commit absent de la copie), reçue par Claude et relayée ; non affichée chez Christophe.
 
